@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Enums\ProjectStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Project extends Model
 {
@@ -18,6 +20,7 @@ class Project extends Model
     {
         return [
             'client_estimate' => 'decimal:2',
+            'status' => ProjectStatus::class,
             'is_public' => 'boolean',
             'published_at' => 'datetime',
         ];
@@ -33,13 +36,18 @@ class Project extends Model
         return $this->belongsTo(Currency::class);
     }
 
+    public function technologies(): BelongsToMany
+    {
+        return $this->belongsToMany(Technology::class, 'project_technology')
+            ->withPivot('is_suggested', 'justification');
+    }
+
     /** RN04: el cliente solo ve sus proyectos; el gestor ve todos. */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
         return $user->isGestor() ? $query : $query->where('user_id', $user->id);
     }
 
-    /** Buscador del dashboard (nombre, tipo, pais o estado). */
     public function scopeSearch(Builder $query, ?string $term): Builder
     {
         $term = trim((string) $term);

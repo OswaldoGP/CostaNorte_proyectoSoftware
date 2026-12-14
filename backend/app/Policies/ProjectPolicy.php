@@ -17,4 +17,30 @@ class ProjectPolicy
 
         return Response::denyAsNotFound();
     }
+
+    /** Los datos de la solicitud se editan solo antes de cotizar. */
+    public function update(User $user, Project $project): Response|bool
+    {
+        $view = $this->view($user, $project);
+        if ($view !== true) {
+            return $view;
+        }
+
+        return $project->status->isEditable()
+            ? true
+            : Response::deny('El proyecto ya fue cotizado y no puede editarse. Pide los cambios al gestor.');
+    }
+
+    /** RN07: el cliente puede cambiar la divisa mientras el proyecto siga abierto. */
+    public function changeCurrency(User $user, Project $project): Response|bool
+    {
+        $view = $this->view($user, $project);
+        if ($view !== true) {
+            return $view;
+        }
+
+        return $project->status->allowsCurrencyChange()
+            ? true
+            : Response::deny('Este proyecto ya está cerrado y no admite cambio de divisa.');
+    }
 }

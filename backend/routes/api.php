@@ -1,8 +1,12 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\Gestor\ClientController;
+use App\Http\Controllers\Gestor\ProjectStatusController;
+use App\Http\Controllers\Gestor\ProjectSummaryController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\TechnologyController;
 use App\Http\Middleware\EnsureRole;
 use Illuminate\Support\Facades\Route;
 
@@ -15,12 +19,20 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
+    Route::get('/catalogs', [CatalogController::class, 'index']);
+    Route::get('/technologies/suggest', [TechnologyController::class, 'suggest']);
+
     Route::get('/projects', [ProjectController::class, 'index']);
+    Route::post('/projects', [ProjectController::class, 'store']);
     Route::get('/projects/{project}', [ProjectController::class, 'show']);
+    Route::patch('/projects/{project}', [ProjectController::class, 'update']);
+    Route::patch('/projects/{project}/currency', [ProjectController::class, 'changeCurrency']);
 
     // Solo gestor (RN01)
     Route::middleware(EnsureRole::class . ':gestor')->prefix('gestor')->group(function () {
         Route::get('/clients', [ClientController::class, 'index']);
         Route::post('/clients', [ClientController::class, 'store']);
+        Route::get('/projects/summary', [ProjectSummaryController::class, 'index']);
+        Route::post('/projects/{project}/status', [ProjectStatusController::class, 'store']);
     });
 });
