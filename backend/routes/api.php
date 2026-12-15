@@ -5,6 +5,7 @@ use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CommentController;
 use App\Http\Controllers\DevelopmentController;
 use App\Http\Controllers\FinanceController;
+use App\Http\Controllers\Gestor\AuditLogController;
 use App\Http\Controllers\Gestor\ClientController;
 use App\Http\Controllers\Gestor\DevelopmentController as GestorDevelopmentController;
 use App\Http\Controllers\Gestor\ExchangeRateController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\Gestor\PaymentController;
 use App\Http\Controllers\Gestor\ProjectStatusController;
 use App\Http\Controllers\Gestor\ProjectSummaryController;
 use App\Http\Controllers\Gestor\QuoteController as GestorQuoteController;
+use App\Http\Controllers\Gestor\ReportController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\PublicationController;
 use App\Http\Controllers\PublicProjectController;
@@ -57,7 +59,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/projects/{project}/publish', [PublicationController::class, 'publish']);
     Route::post('/projects/{project}/unpublish', [PublicationController::class, 'unpublish']);
 
-    // Solo gestor (RN01)
+    // Solo gestor (RN01, RN32)
     Route::middleware(EnsureRole::class . ':gestor')->prefix('gestor')->group(function () {
         Route::get('/clients', [ClientController::class, 'index']);
         Route::post('/clients', [ClientController::class, 'store']);
@@ -79,5 +81,12 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::get('/exchange-rates', [ExchangeRateController::class, 'index']);
         Route::post('/exchange-rates', [ExchangeRateController::class, 'store']);
+
+        // Auditoria y reportes (RN30-RN32)
+        Route::get('/audit-logs', [AuditLogController::class, 'index']);
+        Route::post('/audit-logs/corrections', [AuditLogController::class, 'correct']);
+        Route::get('/reports', [ReportController::class, 'index']);
+        Route::post('/reports/generate', [ReportController::class, 'generate']);
+        Route::get('/reports/{id}', [ReportController::class, 'show'])->whereNumber('id');
     });
 });

@@ -1,0 +1,26 @@
+# Contexto de construccion: la raiz del proyecto (ver docker-compose.prod.yml)
+FROM composer:2 AS vendor
+WORKDIR /app
+COPY backend/composer.json backend/composer.lock ./
+RUN composer install --no-dev --no-interaction --no-scripts --prefer-dist --no-autoloader --ignore-platform-reqs
+COPY backend/ ./
+RUN composer dump-autoload --no-dev --optimize --classmap-authoritative --ignore-platform-reqs
+
+FROM php:8.3-fpm
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libzip-dev libicu-dev \
+    && docker-php-ext-install pdo_mysql zip bcmath intl opcache \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY docker/php/opcache.ini /usr/local/etc/php/conf.d/opcache.ini
+WORKDIR /var/www/html
+COPY --from=vendor /app ./
+COPY docker/php/entrypoint.sh /usr/local/bin/entrypoint.sh
+
+RUN chmod +x /usr/local/bin/entrypoint.sh \
+    && mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
+    && chown -R www-data:www-data storage bootstrap/cache
+
+USER www-data
+ENTRYPOINT ["entrypoint.sh"]
+CMD ["php-fpm"]

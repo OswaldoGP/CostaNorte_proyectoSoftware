@@ -1,0 +1,10 @@
+.subtabs { display: flex; gap: .5rem; margin-bottom: 1.25rem; }
+.subtabs button { font: inherit; font-weight: 600; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: .35rem 1rem; cursor: pointer; color: var(--muted); }
+.subtabs button[aria-pressed='true'] { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.alerts { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
+.alerts li { padding: .6rem .9rem; border-radius: 6px; background: #f8ebd0; color: #5c3f00; }
+.log-details pre { margin: .5rem 0 0; font-size: .82rem; background: #f0f4f2; padding: .6rem; border-radius: 6px; overflow-x: auto; max-width: 28rem; }
+.log-details summary { cursor: pointer; color: var(--primary); font-weight: 600; }
+.report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; }
+.report-grid .card strong { display: block; font-size: 1.6rem; }
+.report-grid .card span { color: var(--muted); font-size: .9rem; }

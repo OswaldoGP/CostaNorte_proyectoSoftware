@@ -8,7 +8,9 @@ use App\Http\Requests\UpdateProjectRequest;
 use App\Http\Resources\ProjectResource;
 use App\Models\Currency;
 use App\Models\Project;
+use App\Models\Quote;
 use App\Services\AuditLogger;
+use App\Services\ExchangeRateService;
 use App\Services\ProjectStatusService;
 use App\Services\TechnologySuggester;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +24,7 @@ class ProjectController extends Controller
     public function __construct(
         private TechnologySuggester $suggester,
         private ProjectStatusService $statuses,
+        private ExchangeRateService $rates,
     ) {
     }
 
@@ -138,7 +141,11 @@ class ProjectController extends Controller
         return (new ProjectResource($project))->response();
     }
 
-    /** RN07: cambio de divisa despues de crear el proyecto; cada cambio queda registrado. */
+    /**
+     * RN07: cambio de divisa despues de crear el proyecto; cada cambio queda registrado.
+     * RN26: si el cliente ya acepto una cotizacion, la divisa acordada no cambia.
+     * Si solo habia una cotizacion vigente, queda reemplazada y el gestor debe volver a cotizar.
+     */
     public function changeCurrency(Request $request, Project $project): JsonResponse
     {
         Gate::authorize('changeCurrency', $project);
@@ -155,12 +162,27 @@ class ProjectController extends Controller
             throw ValidationException::withMessages(['currency_id' => ['El proyecto ya usa esa divisa.']]);
         }
 
+        if (Quote::where('project_id', $project->id)->where('status', 'aceptada')->exists()) {
+            throw ValidationException::withMessages([
+                'currency_id' => ['La cotización ya fue aceptada; la divisa acordada no puede cambiar.'],
+            ]);
+        }
+
+        $newCurrency = Currency::findOrFail($newId);
+        $rate = $this->rates->requireCurrent($newCurrency);   // sin tasa no se puede cotizar en esa divisa
         $oldCode = Currency::find($project->currency_id)?->code;
-        $project->update(['currency_id' => $newId]);
+
+        $invalidated = DB::transaction(function () use ($project, $newId) {
+            $project->update(['currency_id' => $newId]);
+
+            return Quote::where('project_id', $project->id)->where('status', 'vigente')->update(['status' => 'reemplazada']);
+        });
 
         AuditLogger::log('proyecto.divisa_cambiada', $request->user()->id, $project->id, [
             'de' => $oldCode,
-            'a' => Currency::find($newId)?->code,
+            'a' => $newCurrency->code,
+            'tasa' => $rate,
+            'cotizacion_invalidada' => $invalidated > 0,
         ]);
 
         $project->load(['currency', 'user:id,name', 'technologies']);
