@@ -16,6 +16,7 @@ export default function Layout() {
       <header className="topbar">
         <Link to="/" className="brand">{BRAND}</Link>
         <nav>
+          <NavLink to="/vitrina">Proyectos entregados</NavLink>
           {user ? (
             <>
               <NavLink to={homeFor(user)}>{user.role === 'gestor' ? 'Gestión' : 'Mis proyectos'}</NavLink>

@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api'
+import CommentsCard from '../components/CommentsCard'
+import DevelopmentPanel from '../components/DevelopmentPanel'
+import FinancePanel from '../components/FinancePanel'
+import PricesPanel from '../components/PricesPanel'
+import QuotePanel from '../components/QuotePanel'
 import { useAuth } from '../context/AuthContext'
 import { useCatalogs } from '../hooks/useCatalogs'
 import { STATUS, STATUS_FLOW, formatDate, formatMoney } from '../utils'
 import '../projects.css'
+import '../quotes.css'
+
+const QUOTED = ['cotizado', 'anticipo_recibido', 'en_desarrollo', 'pendiente_pago', 'pagado', 'entregado']
 
 export default function ProjectDetail() {
   const { id } = useParams()
@@ -18,6 +26,7 @@ export default function ProjectDetail() {
   const [currencyId, setCurrencyId] = useState('')
   const [msg, setMsg] = useState({ type: '', text: '' })
   const [busy, setBusy] = useState(false)
+  const [version, setVersion] = useState(0)
 
   const load = useCallback(() => {
     api(`/projects/${id}`)
@@ -27,13 +36,16 @@ export default function ProjectDetail() {
 
   useEffect(() => { load() }, [load])
 
+  // Recarga el proyecto y los paneles (el estado puede haber cambiado)
+  const refresh = useCallback(() => { load(); setVersion((v) => v + 1) }, [load])
+
   const run = async (fn, okText) => {
     setBusy(true)
     setMsg({ type: '', text: '' })
     try {
       await fn()
       setMsg({ type: 'ok', text: okText })
-      load()
+      refresh()
     } catch (e) {
       const first = Object.values(e.errors ?? {})[0]?.[0]
       setMsg({ type: 'error', text: first ?? e.message })
@@ -119,7 +131,10 @@ export default function ProjectDetail() {
                 </select>
                 <button className="btn ghost" disabled={busy || currencyId === String(p.currency.id)}>Cambiar divisa</button>
               </div>
-              <p className="hint">Cada cambio queda registrado.</p>
+              <p className="hint">
+                Cada cambio queda registrado.
+                {p.status === 'cotizado' && ' Si hay una cotización vigente, el gestor tendrá que actualizarla.'}
+              </p>
             </form>
           )}
         </div>
@@ -148,23 +163,18 @@ export default function ProjectDetail() {
             </form>
           )}
 
-          <div className="card">
-            <h2>Mensajes</h2>
-            {comments.length === 0 ? (
-              <p className="empty" style={{ margin: 0 }}>Todavía no hay mensajes.</p>
-            ) : (
-              <ul className="comments">
-                {comments.map((c) => (
-                  <li key={c.id}>
-                    <small>{c.author} · {formatDate(c.created_at)}</small>
-                    {c.body}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <CommentsCard projectId={p.id} comments={comments} onChange={refresh} />
         </div>
       </div>
+
+      {!needsInfo && p.status !== 'rechazado' && (
+        <div className="panel">
+          <QuotePanel project={p} isGestor={isGestor} version={version} onChange={refresh} />
+          {QUOTED.includes(p.status) && <PricesPanel project={p} version={version} />}
+          <DevelopmentPanel project={p} isGestor={isGestor} version={version} onChange={refresh} />
+          <FinancePanel project={p} isGestor={isGestor} version={version} onChange={refresh} />
+        </div>
+      )}
     </>
   )
 }

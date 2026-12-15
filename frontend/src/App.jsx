@@ -8,6 +8,8 @@ import ClientDashboard from './pages/ClientDashboard'
 import ManagerDashboard from './pages/ManagerDashboard'
 import ProjectForm from './pages/ProjectForm'
 import ProjectDetail from './pages/ProjectDetail'
+import Showcase from './pages/Showcase'
+import ShowcaseDetail from './pages/ShowcaseDetail'
 
 export default function App() {
   return (
@@ -16,6 +18,10 @@ export default function App() {
         <Route index element={<Home />} />
         <Route path="login" element={<Login />} />
         <Route path="registro" element={<Register />} />
+
+        {/* Vista pública (Visitante) */}
+        <Route path="vitrina" element={<Showcase />} />
+        <Route path="vitrina/:id" element={<ShowcaseDetail />} />
 
         <Route path="panel" element={<ProtectedRoute role="cliente"><ClientDashboard /></ProtectedRoute>} />
         <Route path="panel/proyectos/nuevo" element={<ProtectedRoute role="cliente"><ProjectForm /></ProtectedRoute>} />

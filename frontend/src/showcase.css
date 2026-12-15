@@ -1,0 +1,9 @@
+.showcase { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1.25rem; margin-top: 1rem; }
+.showcase-card { display: grid; gap: .6rem; text-decoration: none; color: inherit; align-content: start; }
+.showcase-card:hover { border-color: var(--primary); }
+.showcase-card h2 { margin: 0; font-size: 1.15rem; }
+.showcase-card p { margin: 0; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.tags { display: flex; gap: .4rem; flex-wrap: wrap; }
+.tags span { font-size: .82rem; font-weight: 600; padding: .1rem .55rem; border-radius: 999px; background: #e6efed; color: var(--primary); }
+.preview-frame { width: 100%; height: 32rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+@media (max-width: 600px) { .preview-frame { height: 24rem; } }
