@@ -63,10 +63,13 @@ class DevelopmentController extends Controller
             'justification' => ['required', 'string', 'min:5', 'max:1000'],
         ], [
             'percent.required' => 'Escribe el porcentaje del extra.',
+            'percent.numeric' => 'El porcentaje debe ser un número.',
             'percent.gt' => 'El porcentaje debe ser mayor a cero.',
             'percent.max' => 'El porcentaje no puede pasar de 100.',
+            'percent.decimal' => 'El porcentaje puede tener máximo 2 decimales.',
             'justification.required' => 'Todo extra necesita una justificación escrita.',
             'justification.min' => 'La justificación del extra es muy corta.',
+            'justification.max' => 'La justificación del extra no puede superar los 1,000 caracteres.',
         ]);
 
         $development->addExtra($project, $request->user(), $data['percent'], $data['justification']);
@@ -100,6 +103,27 @@ class DevelopmentController extends Controller
         $development->deliver($project, $request->user(), $data['preview_url'] ?? null, $data['note'] ?? null);
 
         return response()->json(['message' => 'Proyecto entregado.']);
+    }
+
+    public function rejectDelivery(Request $request, Project $project, DevelopmentService $development): JsonResponse
+    {
+        $data = $request->validate([
+            'decision' => ['required', 'in:hold,return'],
+            'reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ], [
+            'decision.required' => 'Elige qué hacer con la entrega.',
+            'decision.in' => 'Opción de decisión no válida.',
+            'reason.required' => 'Explica el motivo por el cual no se entrega el proyecto.',
+            'reason.min' => 'El motivo es muy corto (mínimo 5 caracteres).',
+        ]);
+
+        $development->rejectDelivery($project, $request->user(), $data['decision'], $data['reason']);
+
+        return response()->json([
+            'message' => $data['decision'] === 'return'
+                ? 'Entrega rechazada. El proyecto regresó a «En desarrollo».'
+                : 'Entrega retenida. Se notificó el motivo al cliente.',
+        ]);
     }
 
     /** Previsualizacion funcional que se mostrara en la vista publica (RN29). */

@@ -27,6 +27,13 @@ class ProjectSummaryController extends Controller
                 ->join('technologies', 'technologies.id', '=', 'project_technology.technology_id')
                 ->select('technologies.id', 'technologies.name', DB::raw('COUNT(*) as total'))
                 ->groupBy('technologies.id', 'technologies.name')->orderByDesc('total')->get(),
+            'quoted_by_currency' => DB::table('quotes')
+                ->join('currencies', 'currencies.id', '=', 'quotes.currency_id')
+                ->whereIn('quotes.status', ['vigente', 'aceptada'])
+                ->select('currencies.code', 'currencies.symbol', DB::raw('COUNT(*) as total'), DB::raw('SUM(quotes.total) as amount_sum'))
+                ->groupBy('currencies.code', 'currencies.symbol')
+                ->orderByDesc('total')
+                ->get(),
         ]);
     }
 }

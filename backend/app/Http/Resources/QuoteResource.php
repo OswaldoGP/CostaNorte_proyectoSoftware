@@ -16,6 +16,7 @@ class QuoteResource extends JsonResource
             'id' => $this->id,
             'version' => $this->version,
             'status' => $this->status,
+            'reason' => $this->reason,
             'base_price' => (string) $this->base_price,
             'extras_amount' => (string) $this->extras_amount,
             'subtotal_mxn' => $lines['subtotal_mxn'],
@@ -29,14 +30,16 @@ class QuoteResource extends JsonResource
                 'code' => $this->currency->code,
                 'symbol' => $this->currency->symbol,
             ]),
-            // RN13: los extras y su justificacion son visibles para el cliente.
-            'extras' => $this->whenLoaded('extras', fn () => $this->extras->map(fn ($e) => [
-                'id' => $e->id,
-                'percent' => (string) $e->percent,
-                'amount' => (string) $e->amount,
-                'justification' => $e->justification,
-                'origin' => $e->origin,
-            ])->values()),
+            // RN13: los extras de cotizacion y su justificacion son visibles para el cliente (excluye extras de desarrollo).
+            'extras' => $this->whenLoaded('extras', fn () => $this->extras
+                ->where('origin', 'cotizacion')
+                ->map(fn ($e) => [
+                    'id' => $e->id,
+                    'percent' => (string) $e->percent,
+                    'amount' => (string) $e->amount,
+                    'justification' => $e->justification,
+                    'origin' => $e->origin,
+                ])->values()),
             'author' => $this->whenLoaded('creator', fn () => $this->creator?->name),
             'created_at' => $this->created_at,
             'accepted_at' => $this->accepted_at,

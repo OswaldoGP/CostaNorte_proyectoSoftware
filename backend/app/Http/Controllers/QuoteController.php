@@ -33,6 +33,7 @@ class QuoteController extends Controller
 
         $current = $quotes->first(fn ($q) => in_array($q->status, ['vigente', 'aceptada'], true));
         $hasAccepted = $quotes->contains('status', 'aceptada');
+        $assisted = $user->isGestor() ? $this->isAssisted($project) : false;
 
         return response()->json([
             'quotes' => QuoteResource::collection($quotes)->resolve($request),
@@ -40,8 +41,8 @@ class QuoteController extends Controller
             'can_respond' => $current !== null
                 && $current->status === 'vigente'
                 && $project->status === ProjectStatus::Cotizado
-                && $this->canRespond($user, $project),
-            'responding_for_client' => $user->isGestor() && $this->isAssisted($project),
+                && ($user->id === $project->user_id || $assisted),
+            'responding_for_client' => $assisted,
             'can_quote' => $user->isGestor()
                 && ($project->status === ProjectStatus::Solicitado
                     || ($project->status === ProjectStatus::Cotizado && ! $hasAccepted)),

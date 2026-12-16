@@ -28,7 +28,6 @@ export default function QuotePanel({ project, isGestor, version, onChange }) {
   }, [project.id])
 
   useEffect(() => { load() }, [load, version])
-  useEffect(() => { setPreview(null) }, [base, extras])
 
   const run = async (fn, okText, after) => {
     setBusy(true)
@@ -85,14 +84,18 @@ export default function QuotePanel({ project, isGestor, version, onChange }) {
     run(() => api(`/gestor/projects/${project.id}/close-rejected`, { method: 'POST', body: {} }), 'Proyecto cerrado como rechazado.')
   }
 
-  const setExtra = (i, field) => (e) =>
+  const setExtra = (i, field) => (e) => {
+    setPreview(null)
     setExtras(extras.map((x, idx) => (idx === i ? { ...x, [field]: e.target.value } : x)))
+  }
 
   if (error) return <p className="error">{error}</p>
   if (!info) return <p className="note">Cargando cotización…</p>
 
-  const current = info.quotes.find((q) => q.id === info.current_id)
-  const history = info.quotes.filter((q) => q.id !== info.current_id)
+  const active = info.quotes.find((q) => q.id === info.current_id)
+  // Si la ultima cotizacion fue rechazada, se muestra como tal en lugar de esconderla en el historial
+  const current = active ?? (info.quotes[0]?.status === 'rechazada' ? info.quotes[0] : null)
+  const history = info.quotes.filter((q) => q.id !== current?.id)
 
   return (
     <>
@@ -102,8 +105,11 @@ export default function QuotePanel({ project, isGestor, version, onChange }) {
       {current ? (
         <div className="card">
           <h3 style={{ marginTop: 0 }}>
-            Versión {current.version} <span className={`chip s-${current.status === 'aceptada' ? 'pagado' : 'cotizado'}`}>{QUOTE_STATUS[current.status]}</span>
+            Versión {current.version} <span className={`chip s-${current.status === 'aceptada' ? 'pagado' : current.status === 'rechazada' ? 'rechazado' : 'cotizado'}`}>{QUOTE_STATUS[current.status]}</span>
           </h3>
+          {current.reason && (
+            <p className="banner" style={{ margin: '0 0 1rem' }}><strong>Motivo del cambio:</strong> {current.reason}</p>
+          )}
           <Breakdown data={current} currency={current.currency} />
 
           {current.extras.length > 0 && (
@@ -155,23 +161,23 @@ export default function QuotePanel({ project, isGestor, version, onChange }) {
           <p className="hint">El precio base y los extras van en MXN; se convierten a {project.currency.code} con la tasa vigente y se suma el IVA de 16%.</p>
 
           <label>Precio base (MXN)
-            <input type="number" min="0" step="0.01" value={base} onChange={(e) => setBase(e.target.value)} />
+            <input type="number" step="0.01" value={base} onChange={(e) => { setBase(e.target.value); setPreview(null) }} />
           </label>
 
           {extras.map((x, i) => (
             <div className="extra-row" key={i}>
               <label>% extra
-                <input type="number" min="0" max="100" step="0.01" value={x.percent} onChange={setExtra(i, 'percent')} />
+                <input type="number" step="0.01" value={x.percent} onChange={setExtra(i, 'percent')} />
               </label>
               <label>Justificación
                 <input value={x.justification} onChange={setExtra(i, 'justification')} placeholder="¿Por qué se agrega este extra?" />
               </label>
               <button type="button" className="btn ghost small" style={{ marginTop: '1.7rem' }}
-                onClick={() => setExtras(extras.filter((_, idx) => idx !== i))}>Quitar</button>
+                onClick={() => { setPreview(null); setExtras(extras.filter((_, idx) => idx !== i)) }}>Quitar</button>
             </div>
           ))}
           <div>
-            <button type="button" className="btn ghost small" onClick={() => setExtras([...extras, { percent: '', justification: '' }])}>
+            <button type="button" className="btn ghost small" onClick={() => { setPreview(null); setExtras([...extras, { percent: '', justification: '' }]) }}>
               Agregar extra
             </button>
           </div>
@@ -196,7 +202,7 @@ export default function QuotePanel({ project, isGestor, version, onChange }) {
           <summary>Versiones anteriores ({history.length})</summary>
           <div className="table-wrap" style={{ marginTop: '.75rem' }}>
             <table>
-              <thead><tr><th>Versión</th><th>Estado</th><th>Total</th><th>Fecha</th><th>Gestor</th></tr></thead>
+              <thead><tr><th>Versión</th><th>Estado</th><th>Total</th><th>Fecha</th><th>Gestor</th><th>Motivo del cambio</th></tr></thead>
               <tbody>
                 {history.map((q) => (
                   <tr key={q.id}>
@@ -205,6 +211,7 @@ export default function QuotePanel({ project, isGestor, version, onChange }) {
                     <td>{formatMoney(q.total, q.currency)}</td>
                     <td>{formatDate(q.created_at)}</td>
                     <td>{q.author}</td>
+                    <td>{q.reason || '—'}</td>
                   </tr>
                 ))}
               </tbody>

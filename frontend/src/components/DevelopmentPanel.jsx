@@ -20,7 +20,7 @@ function Bar({ value }) {
 }
 
 // RN21: solo el gestor actualiza cada etapa.
-function StageEditor({ stage, busy, onSave }) {
+function StageEditor({ stage, busy, onSave, onCancel }) {
   const [f, setF] = useState({
     status: stage.status,
     progress: stage.progress > 0 && stage.progress < 100 ? stage.progress : 50,
@@ -58,7 +58,10 @@ function StageEditor({ stage, busy, onSave }) {
       <label>Fecha estimada
         <input type="date" value={f.due_date} onChange={set('due_date')} />
       </label>
-      <div style={{ alignSelf: 'end' }}><button className="btn ghost small" disabled={busy}>Guardar</button></div>
+      <div style={{ alignSelf: 'end', display: 'flex', gap: '.4rem', flexWrap: 'wrap' }}>
+        <button className="btn small" disabled={busy}>Guardar</button>
+        <button type="button" className="btn ghost small" onClick={onCancel}>Cancelar</button>
+      </div>
     </form>
   )
 }
@@ -67,20 +70,24 @@ export default function DevelopmentPanel({ project, isGestor, version, onChange 
   const [info, setInfo] = useState(null)
   const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [editingId, setEditingId] = useState(null)
   const [plan, setPlan] = useState([blankStage()])
   const [newStage, setNewStage] = useState(blankStage())
   const [extra, setExtra] = useState({ percent: '', justification: '' })
   const [notes, setNotes] = useState('')
   const [deliver, setDeliver] = useState({ preview_url: '', note: '' })
+  const [rejectReason, setRejectReason] = useState('')
   const [previewUrl, setPreviewUrl] = useState('')
+  const isShown = SHOWN.includes(project.status)
 
   const load = useCallback(() => {
+    if (!isShown) return
     api(`/projects/${project.id}/development`).then(setInfo).catch(() => {})
-  }, [project.id])
+  }, [project.id, isShown])
 
   useEffect(() => { load() }, [load, version])
 
-  if (!SHOWN.includes(project.status)) return null
+  if (!isShown) return null
 
   const call = async (fn, okText, after) => {
     setBusy(true)
@@ -106,13 +113,28 @@ export default function DevelopmentPanel({ project, isGestor, version, onChange 
     call(() => api(`${base}/stages`, { method: 'POST', body: { stages } }), 'Etapas organizadas. El proyecto está en desarrollo.')
   }
 
+  const completeAllRemaining = () => {
+    const remaining = info.stages.filter((s) => s.status !== 'completada')
+    if (remaining.length === 0) return
+    if (!window.confirm(`¿Marcar las ${remaining.length} etapas pendientes como completadas (100%)?`)) return
+    call(async () => {
+      for (const s of remaining) {
+        await api(`${base}/stages/${s.id}`, {
+          method: 'PATCH',
+          body: { status: 'completada', note: s.note || null, responsible: s.responsible || null, due_date: s.due_date || null },
+        })
+      }
+      setEditingId(null)
+    }, 'Todas las etapas quedaron completadas.')
+  }
+
   if (!info) return <p className="note">Cargando desarrollo…</p>
 
   const hasStages = info.stages.length > 0
+  const doneCount = info.stages.filter((s) => s.status === 'completada').length
 
   return (
     <>
-      <h2>Desarrollo</h2>
       {msg && <p className={msg.type === 'ok' ? 'ok' : 'error'} role="status">{msg.text}</p>}
 
       {!hasStages && !info.can_plan && (
@@ -142,44 +164,104 @@ export default function DevelopmentPanel({ project, isGestor, version, onChange 
       {hasStages && (
         <>
           <div className="card overall">
-            <strong>Avance general: {info.progress}%</strong>
+            <div className="overall-top">
+              <div>
+                <span className="overall-num">{info.progress}%</span>
+                <strong>Avance general</strong>
+                <span className="hint" style={{ marginLeft: '.6rem' }}>({doneCount} de {info.stages.length} etapas completadas)</span>
+              </div>
+              {info.can_manage && !info.all_done && (
+                <button type="button" className="btn ghost small" disabled={busy} onClick={completeAllRemaining}>
+                  ✓ Completar restantes ({info.stages.length - doneCount})
+                </button>
+              )}
+            </div>
             <Bar value={info.progress} />
           </div>
 
           <ul className="stages">
-            {info.stages.map((s) => (
-              <li className="stage card" key={`${s.id}-${s.status}-${s.progress}-${s.note}-${s.responsible}-${s.due_date}`}>
-                <div className="stage-head">
-                  <strong>{s.name}</strong>
-                  <span className={`chip st-${s.status}`}>{STAGE_STATUS[s.status]} · {s.progress}%</span>
-                </div>
-                <Bar value={s.progress} />
-                <div className="stage-meta">
-                  {s.responsible && <span>Responsable: {s.responsible}</span>}
-                  {s.due_date && <span>Fecha estimada: {s.due_date}</span>}
-                  {s.note && <span>{s.note}</span>}
-                </div>
-                {info.can_manage && <StageEditor stage={s} busy={busy} onSave={(id, body) =>
-                  call(() => api(`${base}/stages/${id}`, { method: 'PATCH', body }), 'Etapa actualizada.')} />}
-              </li>
-            ))}
+            {info.stages.map((s) => {
+              const isEditing = editingId === s.id
+              return (
+                <li className={`stage card${s.status === 'completada' ? ' done-stage' : ''}`} key={s.id}>
+                  <div className="stage-head">
+                    <div className="stage-title-group">
+                      <strong>{s.name}</strong>
+                      <span className={`chip st-${s.status}`}>{STAGE_STATUS[s.status]} · {s.progress}%</span>
+                    </div>
+                    {info.can_manage && (
+                      <div className="stage-actions">
+                        {s.status !== 'completada' && (
+                          <button
+                            type="button"
+                            className="btn small"
+                            disabled={busy}
+                            onClick={() => call(
+                              () => api(`${base}/stages/${s.id}`, {
+                                method: 'PATCH',
+                                body: { status: 'completada', note: s.note || null, responsible: s.responsible || null, due_date: s.due_date || null },
+                              }),
+                              'Etapa completada.',
+                              () => setEditingId(null),
+                            )}
+                          >
+                            ✓ Completar
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn ghost small"
+                          disabled={busy}
+                          onClick={() => setEditingId(isEditing ? null : s.id)}
+                        >
+                          {isEditing ? 'Cerrar' : 'Editar'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <Bar value={s.progress} />
+                  {(s.responsible || s.due_date || s.note) && (
+                    <div className="stage-meta">
+                      {s.responsible && <span>Responsable: {s.responsible}</span>}
+                      {s.due_date && <span>Fecha estimada: {s.due_date}</span>}
+                      {s.note && <span>{s.note}</span>}
+                    </div>
+                  )}
+                  {info.can_manage && isEditing && (
+                    <StageEditor
+                      key={`${s.id}-${s.status}-${s.progress}-${s.note}-${s.responsible}-${s.due_date}`}
+                      stage={s}
+                      busy={busy}
+                      onCancel={() => setEditingId(null)}
+                      onSave={(id, body) => call(
+                        () => api(`${base}/stages/${id}`, { method: 'PATCH', body }),
+                        'Etapa actualizada.',
+                        () => setEditingId(null),
+                      )}
+                    />
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </>
       )}
 
       {info.can_manage && (
-        <form className="card form" style={{ maxWidth: 'none', margin: 0 }} onSubmit={(e) => {
-          e.preventDefault()
-          call(() => api(`${base}/stages`, { method: 'POST', body: { stages: [cleanStage(newStage)] } }), 'Etapa agregada.', () => setNewStage(blankStage()))
-        }}>
-          <h3 style={{ margin: 0 }}>Agregar etapa</h3>
-          <div className="plan-row">
-            <label>Etapa<input value={newStage.name} onChange={(e) => setNewStage({ ...newStage, name: e.target.value })} /></label>
-            <label>Responsable<input value={newStage.responsible} onChange={(e) => setNewStage({ ...newStage, responsible: e.target.value })} /></label>
-            <label>Fecha estimada<input type="date" value={newStage.due_date} onChange={(e) => setNewStage({ ...newStage, due_date: e.target.value })} /></label>
-            <button className="btn ghost small" disabled={busy || !newStage.name.trim()}>Agregar</button>
-          </div>
-        </form>
+        <details className="card collapsible">
+          <summary>+ Agregar otra etapa al plan</summary>
+          <form className="form" style={{ maxWidth: 'none', margin: 0 }} onSubmit={(e) => {
+            e.preventDefault()
+            call(() => api(`${base}/stages`, { method: 'POST', body: { stages: [cleanStage(newStage)] } }), 'Etapa agregada.', () => setNewStage(blankStage()))
+          }}>
+            <div className="plan-row">
+              <label>Etapa<input value={newStage.name} onChange={(e) => setNewStage({ ...newStage, name: e.target.value })} /></label>
+              <label>Responsable<input value={newStage.responsible} onChange={(e) => setNewStage({ ...newStage, responsible: e.target.value })} /></label>
+              <label>Fecha estimada<input type="date" value={newStage.due_date} onChange={(e) => setNewStage({ ...newStage, due_date: e.target.value })} /></label>
+              <button className="btn small" disabled={busy || !newStage.name.trim()}>Agregar</button>
+            </div>
+          </form>
+        </details>
       )}
 
       {(info.extras.length > 0 || info.can_manage) && (
@@ -199,16 +281,16 @@ export default function DevelopmentPanel({ project, isGestor, version, onChange 
           )}
 
           {info.can_manage && (
-            <form className="form" style={{ maxWidth: 'none', margin: '1rem 0 0' }} onSubmit={(e) => {
+            <form className="form" style={{ maxWidth: 'none', margin: '1rem 0 0' }} noValidate onSubmit={(e) => {
               e.preventDefault()
               call(() => api(`${base}/extras`, { method: 'POST', body: extra }), 'Extra agregado.', () => setExtra({ percent: '', justification: '' }))
             }}>
               <div className="extra-row">
                 <label>% extra
-                  <input type="number" min="0" max="100" step="0.01" required value={extra.percent} onChange={(e) => setExtra({ ...extra, percent: e.target.value })} />
+                  <input type="number" step="0.01" value={extra.percent} onChange={(e) => setExtra({ ...extra, percent: e.target.value })} />
                 </label>
                 <label>Justificación
-                  <input required value={extra.justification} onChange={(e) => setExtra({ ...extra, justification: e.target.value })} placeholder="¿Qué trabajo no previsto surgió?" />
+                  <input value={extra.justification} onChange={(e) => setExtra({ ...extra, justification: e.target.value })} placeholder="¿Qué trabajo no previsto surgió?" />
                 </label>
                 <button className="btn ghost small" style={{ marginTop: '1.7rem' }} disabled={busy}>Agregar extra</button>
               </div>
@@ -219,7 +301,7 @@ export default function DevelopmentPanel({ project, isGestor, version, onChange 
       )}
 
       {info.can_manage && (
-        <div className="card form" style={{ maxWidth: 'none', margin: 0 }}>
+        <div className={`card form${info.all_done ? ' quality-ready' : ''}`} style={{ maxWidth: 'none', margin: 0 }}>
           <h3 style={{ margin: 0 }}>Revisión de calidad y pago final</h3>
           {!info.all_done ? (
             <p className="hint">Completa todas las etapas para hacer la revisión y solicitar el pago final.</p>
@@ -244,21 +326,67 @@ export default function DevelopmentPanel({ project, isGestor, version, onChange 
         </div>
       )}
 
+      {info.delivery_rejection && project.status === 'pagado' && (
+        <div className="banner" role="status">
+          <strong>Entrega retenida por el administrador:</strong> {info.delivery_rejection.reason}
+        </div>
+      )}
+
       {info.can_deliver && (
-        <form className="card form" style={{ maxWidth: 'none', margin: 0 }} onSubmit={(e) => {
-          e.preventDefault()
-          call(() => api(`${base}/deliver`, { method: 'POST', body: { preview_url: deliver.preview_url || null, note: deliver.note || null } }), 'Proyecto entregado.')
-        }}>
-          <h3 style={{ margin: 0 }}>Entregar proyecto</h3>
-          <p className="hint">El pago está completo. Puedes registrar desde ya la dirección https de una previsualización funcional (para la vitrina pública).</p>
-          <label>Previsualización (https, opcional)
-            <input type="url" placeholder="https://demo.ejemplo.com" value={deliver.preview_url} onChange={(e) => setDeliver({ ...deliver, preview_url: e.target.value })} />
-          </label>
-          <label>Información de entrega (opcional)
-            <textarea value={deliver.note} onChange={(e) => setDeliver({ ...deliver, note: e.target.value })} placeholder="Accesos, documentación, enlaces…" />
-          </label>
-          <div><button className="btn" disabled={busy}>Entregar proyecto</button></div>
-        </form>
+        <div className="detail">
+          <form className="card form quality-ready" style={{ maxWidth: 'none', margin: 0 }} onSubmit={(e) => {
+            e.preventDefault()
+            call(() => api(`${base}/deliver`, { method: 'POST', body: { preview_url: deliver.preview_url || null, note: deliver.note || null } }), 'Proyecto entregado.')
+          }}>
+            <h3 style={{ margin: 0 }}>Aprobar y entregar proyecto</h3>
+            <p className="hint">El cliente ya liquidó el pago. Si todo está en orden, registra la previsualización y realiza la entrega formal.</p>
+            <label>Previsualización (https, opcional)
+              <input type="url" placeholder="https://demo.ejemplo.com" value={deliver.preview_url} onChange={(e) => setDeliver({ ...deliver, preview_url: e.target.value })} />
+            </label>
+            <label>Información de entrega (opcional)
+              <textarea value={deliver.note} onChange={(e) => setDeliver({ ...deliver, note: e.target.value })} placeholder="Accesos, documentación, enlaces…" />
+            </label>
+            <div><button className="btn" disabled={busy}>Aprobar y entregar proyecto</button></div>
+          </form>
+
+          <div className="card form" style={{ maxWidth: 'none', margin: 0, borderColor: '#ebd094', background: '#fdf9ee' }}>
+            <h3 style={{ margin: 0 }}>No entregar proyecto</h3>
+            <p className="hint">Si detectas algo pendiente o inconformidad, puedes retener la entrega o devolver el proyecto a desarrollo dejando constancia del motivo.</p>
+            <label>Motivo de la decisión
+              <textarea
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="Explica por qué decides no entregar todavía (ej. validación pendiente, ajustes finales…)"
+              />
+            </label>
+            <div className="inline-form">
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={busy || !rejectReason.trim()}
+                onClick={() => call(
+                  () => api(`${base}/reject-delivery`, { method: 'POST', body: { decision: 'hold', reason: rejectReason } }),
+                  'Entrega retenida.',
+                  () => setRejectReason(''),
+                )}
+              >
+                Retener entrega (no entregar aún)
+              </button>
+              <button
+                type="button"
+                className="btn danger"
+                disabled={busy || !rejectReason.trim()}
+                onClick={() => call(
+                  () => api(`${base}/reject-delivery`, { method: 'POST', body: { decision: 'return', reason: rejectReason } }),
+                  'Devuelto a En desarrollo.',
+                  () => setRejectReason(''),
+                )}
+              >
+                No entregar y devolver a desarrollo
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {project.status === 'entregado' && (
@@ -278,7 +406,7 @@ export default function DevelopmentPanel({ project, isGestor, version, onChange 
           )}
 
           {info.delivery.can_publish && (
-            <PublishCard key={`${info.delivery.is_public}-${info.delivery.preview_url}`} projectId={project.id} delivery={info.delivery} onChange={onChange} />
+            <PublishCard projectId={project.id} delivery={info.delivery} onChange={onChange} />
           )}
           {isGestor && (
             <p className="muted-note">Vitrina pública: {info.delivery.is_public ? 'publicado por el cliente.' : 'el cliente aún no lo ha publicado.'}</p>

@@ -17,6 +17,7 @@ class DevelopmentService
     public function __construct(
         private ProjectStatusService $statuses,
         private QuoteCalculator $calculator,
+        private FinanceService $finance,
     ) {
     }
 
@@ -95,7 +96,11 @@ class DevelopmentService
             throw ValidationException::withMessages(['percent' => ['Los extras de desarrollo se agregan con el proyecto «En desarrollo».']]);
         }
 
-        $quote = Quote::where('project_id', $project->id)->where('status', 'aceptada')->orderByDesc('version')->first();
+        $quote = Quote::where('project_id', $project->id)
+            ->where('status', 'aceptada')
+            ->with('currency:id,code')
+            ->orderByDesc('version')
+            ->first();
         if (! $quote) {
             throw ValidationException::withMessages(['percent' => ['No hay una cotización aceptada sobre la cual calcular el extra.']]);
         }
@@ -125,6 +130,7 @@ class DevelopmentService
             AuditLogger::log('divisa.conversion', $gestor->id, $project->id, [
                 'origen' => 'extra',
                 'de' => 'MXN',
+                'a' => $quote->currency?->code,
                 'tasa' => (string) $quote->exchange_rate,
                 'monto_mxn' => $amountMxn,
                 'monto_convertido' => $converted,
@@ -165,7 +171,14 @@ class DevelopmentService
         DB::transaction(function () use ($project, $gestor, $notes) {
             AuditLogger::log('calidad.aprobada', $gestor->id, $project->id, ['notas' => $notes]);
             $this->statuses->transition($project, ProjectStatus::PendientePago, $gestor);
-            AuditLogger::log('pago.final_solicitado', $gestor->id, $project->id);
+
+            $summary = $this->finance->overview($project)['summary'];
+            if ($summary && bccomp($summary['balance'], '0.00', 2) <= 0) {
+                // Si el cliente ya habia liquidado el saldo antes de una devolucion, vuelve a Pagado sin doble cobro.
+                $this->statuses->transition($project, ProjectStatus::Pagado, $gestor);
+            } else {
+                AuditLogger::log('pago.final_solicitado', $gestor->id, $project->id);
+            }
         });
     }
 
@@ -185,6 +198,33 @@ class DevelopmentService
                 $this->comment($project, $gestor, "Entrega del proyecto.\n" . $note);
             }
             AuditLogger::log('proyecto.entregado', $gestor->id, $project->id, ['previsualizacion' => (bool) $previewUrl]);
+        });
+    }
+
+    /** El administrador/gestor decide no entregar el proyecto (retener o devolver a desarrollo). */
+    public function rejectDelivery(Project $project, User $gestor, string $decision, string $reason): void
+    {
+        if ($project->status !== ProjectStatus::Pagado) {
+            throw ValidationException::withMessages([
+                'decision' => ['La decisión de entrega solo aplica cuando el proyecto está «Pagado».'],
+            ]);
+        }
+
+        DB::transaction(function () use ($project, $gestor, $decision, $reason) {
+            $prefix = $decision === 'return'
+                ? 'Entrega no aprobada (devuelto a desarrollo).'
+                : 'Entrega retenida por el administrador.';
+
+            $this->comment($project, $gestor, "{$prefix}\nMotivo: {$reason}");
+
+            if ($decision === 'return') {
+                $this->statuses->transition($project, ProjectStatus::EnDesarrollo, $gestor);
+            }
+
+            AuditLogger::log('entrega.rechazada', $gestor->id, $project->id, [
+                'decision' => $decision === 'return' ? 'regresar_desarrollo' : 'retener',
+                'motivo' => $reason,
+            ]);
         });
     }
 

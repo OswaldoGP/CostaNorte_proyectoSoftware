@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
+import { useLiveRefresh } from '../hooks/useLiveRefresh'
 import { formatDate, formatDay } from '../utils'
 import '../audit.css'
 
@@ -130,9 +131,10 @@ export default function ReportsPanel() {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(() => {
-    api('/gestor/reports').then(setList).catch((e) => setMsg({ type: 'error', text: e.message }))
+    return api('/gestor/reports').then(setList).catch((e) => setMsg({ type: 'error', text: e.message }))
   }, [])
   useEffect(() => { load() }, [load])
+  useLiveRefresh(load, { interval: 6000, enabled: !open && !busy })
 
   const view = (id) => api(`/gestor/reports/${id}`).then(setOpen).catch((e) => setMsg({ type: 'error', text: e.message }))
 

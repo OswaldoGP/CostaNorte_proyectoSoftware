@@ -10,7 +10,7 @@ class Quote extends Model
 {
     protected $fillable = [
         'project_id', 'version', 'base_price', 'extras_amount', 'exchange_rate',
-        'iva_rate', 'total', 'currency_id', 'status', 'created_by', 'accepted_at',
+        'iva_rate', 'total', 'currency_id', 'status', 'reason', 'created_by', 'accepted_at',
     ];
 
     protected function casts(): array

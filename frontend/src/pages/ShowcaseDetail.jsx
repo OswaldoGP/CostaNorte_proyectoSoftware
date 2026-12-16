@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api'
+import { useLiveRefresh } from '../hooks/useLiveRefresh'
 import '../showcase.css'
 
 export default function ShowcaseDetail() {
@@ -8,11 +9,14 @@ export default function ShowcaseDetail() {
   const [p, setP] = useState(null)
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    api(`/public/projects/${id}`)
-      .then(setP)
+  const load = useCallback(() => {
+    return api(`/public/projects/${id}`)
+      .then((d) => { setP(d); setError('') })
       .catch((e) => setError(e.status === 404 ? 'Este proyecto no está disponible.' : e.message))
   }, [id])
+
+  useEffect(() => { load() }, [load])
+  useLiveRefresh(load, { interval: 6000 })
 
   if (error) return <><p className="error">{error}</p><Link to="/vitrina">← Ver todos los proyectos</Link></>
   if (!p) return <p className="note">Cargando…</p>

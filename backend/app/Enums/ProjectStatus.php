@@ -44,7 +44,7 @@ enum ProjectStatus: string
             self::AnticipoRecibido => [self::EnDesarrollo],
             self::EnDesarrollo => [self::PendientePago],
             self::PendientePago => [self::Pagado],
-            self::Pagado => [self::Entregado],
+            self::Pagado => [self::Entregado, self::EnDesarrollo],
             self::Entregado, self::Rechazado => [],
         };
     }

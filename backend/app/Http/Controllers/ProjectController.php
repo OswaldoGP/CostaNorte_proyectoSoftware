@@ -34,7 +34,8 @@ class ProjectController extends Controller
         $query = Project::query()
             ->visibleTo($request->user())
             ->search($request->query('q'))
-            ->with(['currency:id,code,symbol', 'user:id,name', 'technologies:id,name']);
+            ->with(['currency:id,code,symbol', 'user:id,name', 'technologies:id,name'])
+            ->withExists(['quotes as has_accepted_quote' => fn ($q) => $q->where('status', 'aceptada')]);
 
         foreach (['country', 'status', 'currency_id'] as $field) {
             if ($value = $request->query($field)) {
@@ -87,7 +88,8 @@ class ProjectController extends Controller
             'creado_por_gestor' => $user->isGestor(),
         ]);
 
-        $project->load(['currency', 'user:id,name', 'technologies']);
+        $project->load(['currency', 'user:id,name', 'technologies'])
+            ->loadExists(['quotes as has_accepted_quote' => fn ($q) => $q->where('status', 'aceptada')]);
 
         return (new ProjectResource($project))->response()->setStatusCode(201);
     }
@@ -95,7 +97,8 @@ class ProjectController extends Controller
     public function show(Request $request, Project $project): JsonResponse
     {
         Gate::authorize('view', $project);
-        $project->load(['currency', 'user:id,name', 'technologies']);
+        $project->load(['currency', 'user:id,name', 'technologies'])
+            ->loadExists(['quotes as has_accepted_quote' => fn ($q) => $q->where('status', 'aceptada')]);
 
         $comments = DB::table('comments')
             ->join('users', 'users.id', '=', 'comments.user_id')
@@ -136,7 +139,8 @@ class ProjectController extends Controller
             $this->statuses->transition($project, ProjectStatus::Solicitado, $user);
         }
 
-        $project->load(['currency', 'user:id,name', 'technologies']);
+        $project->load(['currency', 'user:id,name', 'technologies'])
+            ->loadExists(['quotes as has_accepted_quote' => fn ($q) => $q->where('status', 'aceptada')]);
 
         return (new ProjectResource($project))->response();
     }
@@ -185,7 +189,8 @@ class ProjectController extends Controller
             'cotizacion_invalidada' => $invalidated > 0,
         ]);
 
-        $project->load(['currency', 'user:id,name', 'technologies']);
+        $project->load(['currency', 'user:id,name', 'technologies'])
+            ->loadExists(['quotes as has_accepted_quote' => fn ($q) => $q->where('status', 'aceptada')]);
 
         return (new ProjectResource($project))->response();
     }

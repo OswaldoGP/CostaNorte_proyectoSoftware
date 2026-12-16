@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
+import { useLiveRefresh } from '../hooks/useLiveRefresh'
 
 const EMPTY = { name: '', phone: '', email: '' }
 
@@ -13,6 +14,7 @@ export default function ClientsPanel() {
 
   const load = useCallback(() => api('/gestor/clients').then(setClients).catch(() => {}), [])
   useEffect(() => { load() }, [load])
+  useLiveRefresh(load, { interval: 6000, enabled: !busy })
 
   const set = (f) => (e) => setForm({ ...form, [f]: e.target.value })
 

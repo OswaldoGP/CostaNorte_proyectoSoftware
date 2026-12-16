@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Project extends Model
 {
@@ -40,6 +41,11 @@ class Project extends Model
     {
         return $this->belongsToMany(Technology::class, 'project_technology')
             ->withPivot('is_suggested', 'justification');
+    }
+
+    public function quotes(): HasMany
+    {
+        return $this->hasMany(Quote::class);
     }
 
     /** RN04: el cliente solo ve sus proyectos; el gestor ve todos. */

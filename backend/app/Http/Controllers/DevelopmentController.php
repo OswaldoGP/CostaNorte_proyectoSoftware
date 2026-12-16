@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\Stage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /** RN22: el cliente consulta el avance y los costos extra, pero no los edita. */
@@ -25,6 +26,23 @@ class DevelopmentController extends Controller
         $allDone = $stages->isNotEmpty() && $stages->every(fn ($s) => $s->status === 'completada');
 
         $extras = Extra::where('project_id', $project->id)->where('origin', 'desarrollo')->orderBy('id')->get();
+
+        $deliveryRejection = null;
+        if ($status === ProjectStatus::Pagado) {
+            $lastRejection = DB::table('audit_logs')
+                ->where('project_id', $project->id)
+                ->where('action', 'entrega.rechazada')
+                ->orderByDesc('id')
+                ->first();
+            if ($lastRejection) {
+                $details = json_decode($lastRejection->details ?? '[]', true) ?: [];
+                $deliveryRejection = [
+                    'decision' => $details['decision'] ?? 'retener',
+                    'reason' => $details['motivo'] ?? null,
+                    'created_at' => $lastRejection->created_at,
+                ];
+            }
+        }
 
         return response()->json([
             'stages' => $stages->map(fn ($s) => [
@@ -50,6 +68,7 @@ class DevelopmentController extends Controller
             'can_manage' => $isGestor && $status === ProjectStatus::EnDesarrollo,
             'can_deliver' => $isGestor && $status === ProjectStatus::Pagado,
             'can_set_preview' => $isGestor && $status === ProjectStatus::Entregado,
+            'delivery_rejection' => $deliveryRejection,
             'delivery' => [
                 'preview_url' => $project->preview_url,
                 'is_public' => (bool) $project->is_public,

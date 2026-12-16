@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8">
+    <title>CostaNorte</title>
+    <script>
+      const base = '/Pruebas-CostaNorte'
+      const path = window.location.pathname
+      const route = path.startsWith(base)
+        ? path.slice(base.length)
+        : path
+
+      sessionStorage.setItem('redirect', route + window.location.search + window.location.hash)
+      window.location.replace(base + '/')
+    </script>
+  </head>
+  <body>
+    <p>Redirigiendo a CostaNorte...</p>
+  </body>
+</html>

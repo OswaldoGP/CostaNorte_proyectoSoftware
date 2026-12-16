@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api'
+import TechWarningModal from '../components/TechWarningModal'
 import { useAuth } from '../context/AuthContext'
 import { useCatalogs } from '../hooks/useCatalogs'
+import { analyzeTechnologies } from '../techConflicts'
 import '../projects.css'
 
 // Crear (cliente o gestor) y editar un proyecto antes de cotizar. RN05, RN06.
@@ -29,8 +31,10 @@ export default function ProjectForm() {
   const [loaded, setLoaded] = useState(!isEdit)
   const [busy, setBusy] = useState(false)
   const [currencyLabel, setCurrencyLabel] = useState('')
+  const [modalMode, setModalMode] = useState(null) // 'info' | 'confirm' | null
 
   const touched = useRef(false)      // el usuario ya cambio las tecnologias a mano
+  const currencyTouched = useRef(false) // el usuario ya eligio divisa manualmente
   const skipFirst = useRef(isEdit)   // al editar no pisamos la seleccion guardada
 
   // Cargar proyecto al editar
@@ -77,6 +81,22 @@ export default function ProjectForm() {
 
   const set = (field) => (e) => setForm({ ...form, [field]: e.target.value })
 
+  const pickCountry = (e) => {
+    const country = e.target.value
+    const next = { ...form, country }
+    if (!isEdit && !currencyTouched.current && catalogs?.country_currency) {
+      const code = catalogs.country_currency[country]
+      const match = code ? catalogs.currencies.find((c) => c.code === code) : null
+      if (match) next.currency_id = String(match.id)
+    }
+    setForm(next)
+  }
+
+  const pickCurrency = (e) => {
+    currencyTouched.current = true
+    setForm({ ...form, currency_id: e.target.value })
+  }
+
   const pickClient = (e) => {
     const c = clients.find((x) => String(x.id) === e.target.value)
     setForm({
@@ -93,8 +113,37 @@ export default function ProjectForm() {
     setSelected((s) => (s.includes(techId) ? s.filter((x) => x !== techId) : [...s, techId]))
   }
 
-  const submit = async (e) => {
-    e.preventDefault()
+  const selectedTechs = useMemo(
+    () => (catalogs?.technologies ?? []).filter((t) => selected.includes(t.id)),
+    [catalogs, selected],
+  )
+  const techWarnings = useMemo(
+    () => analyzeTechnologies(selectedTechs, form.software_type, suggested),
+    [selectedTechs, form.software_type, suggested],
+  )
+
+  const keepOnlyInWarning = (warning) => {
+    touched.current = true
+    const removeIds = new Set(
+      warning.techs.filter((t) => !warning.keep || t.id !== warning.keep.id).map((t) => t.id),
+    )
+    setSelected((prev) => prev.filter((id) => !removeIds.has(id)))
+  }
+
+  const simplifyAllWarnings = () => {
+    touched.current = true
+    const removeIds = new Set()
+    for (const w of techWarnings) {
+      for (const t of w.techs) {
+        if (!w.keep || t.id !== w.keep.id) removeIds.add(t.id)
+      }
+    }
+    setSelected((prev) => prev.filter((id) => !removeIds.has(id)))
+    setModalMode(null)
+  }
+
+  const doSubmit = async () => {
+    setModalMode(null)
     setBusy(true)
     setErrors({})
     setGeneral('')
@@ -119,6 +168,15 @@ export default function ProjectForm() {
     } finally {
       setBusy(false)
     }
+  }
+
+  const submit = async (e) => {
+    e.preventDefault()
+    if (techWarnings.length > 0) {
+      setModalMode('confirm')
+      return
+    }
+    await doSubmit()
   }
 
   const err = (name) => errors[name]?.[0]
@@ -188,11 +246,42 @@ export default function ProjectForm() {
           )
         })}
         {techError && <span className="error">{techError}</span>}
+
+        {techWarnings.length > 0 && (
+          <div className="tech-alert" role="alert">
+            <div className="tech-alert-head">
+              <strong>⚠ Aviso: seleccionaste tecnologías que cumplen la misma función ({techWarnings.length})</strong>
+              <div className="tech-alert-actions">
+                <button type="button" className="btn ghost small" onClick={() => setModalMode('info')}>
+                  ¿Qué podría pasar?
+                </button>
+                <button type="button" className="btn ghost small" onClick={simplifyAllWarnings}>
+                  Simplificar selección
+                </button>
+              </div>
+            </div>
+            <ul>
+              {techWarnings.map((w) => (
+                <li key={w.id}>
+                  <div className="tech-alert-row">
+                    <strong>{w.title}</strong>
+                    {w.keep && (
+                      <button type="button" className="btn ghost small" onClick={() => keepOnlyInWarning(w)}>
+                        Dejar solo {w.keep.name}
+                      </button>
+                    )}
+                  </div>
+                  <p>{w.impact}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </fieldset>
 
       <div className="grid2">
         <label>País
-          <select required value={form.country} onChange={set('country')} aria-invalid={Boolean(err('country'))}>
+          <select required value={form.country} onChange={pickCountry} aria-invalid={Boolean(err('country'))}>
             <option value="">Elige un país</option>
             {catalogs.countries.map((c) => <option key={c}>{c}</option>)}
           </select>
@@ -206,7 +295,7 @@ export default function ProjectForm() {
           </label>
         ) : (
           <label>Divisa
-            <select required value={form.currency_id} onChange={set('currency_id')} aria-invalid={Boolean(err('currency_id'))}>
+            <select required value={form.currency_id} onChange={pickCurrency} aria-invalid={Boolean(err('currency_id'))}>
               <option value="">Elige una divisa</option>
               {catalogs.currencies.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}
             </select>
@@ -241,6 +330,16 @@ export default function ProjectForm() {
         <button className="btn" disabled={busy}>{busy ? 'Guardando…' : isEdit ? 'Guardar cambios' : 'Enviar solicitud'}</button>
         <Link to={isEdit ? `/proyectos/${id}` : isGestor ? '/gestor' : '/panel'}>Cancelar</Link>
       </div>
+
+      {modalMode && (
+        <TechWarningModal
+          warnings={techWarnings}
+          onClose={() => setModalMode(null)}
+          onKeepRecommended={simplifyAllWarnings}
+          onContinue={modalMode === 'confirm' ? doSubmit : undefined}
+          continueLabel={isEdit ? 'Entiendo, guardar cambios' : 'Entiendo, enviar solicitud'}
+        />
+      )}
     </form>
   )
 }

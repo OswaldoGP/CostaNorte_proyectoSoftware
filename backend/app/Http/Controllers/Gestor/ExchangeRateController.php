@@ -7,6 +7,7 @@ use App\Models\Currency;
 use App\Models\ExchangeRate;
 use App\Services\AuditLogger;
 use App\Services\ExchangeRateService;
+use App\Support\CountryCurrency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,13 +22,24 @@ class ExchangeRateController extends Controller
 {
     public function index(ExchangeRateService $rates): JsonResponse
     {
-        $current = Currency::orderBy('code')->get()->map(function ($c) {
-            $row = ExchangeRate::where('currency_id', $c->id)->orderByDesc('id')->first();
+        $latestIds = DB::table('exchange_rates')
+            ->selectRaw('MAX(id) as id')
+            ->groupBy('currency_id');
+
+        $latestByCurrency = ExchangeRate::whereIn('id', $latestIds)
+            ->get()
+            ->keyBy('currency_id');
+
+        $countries = CountryCurrency::countriesByCurrency();
+        $current = Currency::orderBy('code')->get()->map(function ($c) use ($latestByCurrency, $countries) {
+            $row = $latestByCurrency->get($c->id);
 
             return [
                 'id' => $c->id,
                 'code' => $c->code,
                 'name' => $c->name,
+                'symbol' => $c->symbol,
+                'country' => $countries[$c->code] ?? null,
                 'rate' => $row ? (string) $row->rate : null,
                 'updated_at' => $row?->created_at,
             ];
@@ -56,6 +68,7 @@ class ExchangeRateController extends Controller
             'rate.required' => 'Escribe la tasa.',
             'rate.numeric' => 'La tasa debe ser un número.',
             'rate.gt' => 'La tasa debe ser mayor a cero.',
+            'rate.max' => 'La tasa supera el límite máximo permitido.',
             'rate.decimal' => 'Usa máximo 6 decimales.',
         ]);
 

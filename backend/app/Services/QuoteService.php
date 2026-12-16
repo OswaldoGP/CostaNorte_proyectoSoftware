@@ -29,6 +29,7 @@ class QuoteService
         $currency = Currency::findOrFail($project->currency_id);
         $rate = $this->rates->requireCurrent($currency, 'base_price');
         $calc = $this->calculator->calculate($base, array_column($extras, 'percent'), $rate);
+        $this->ensureWithinLimit($calc);
 
         return $calc + ['currency' => ['code' => $currency->code, 'symbol' => $currency->symbol]];
     }
@@ -50,6 +51,7 @@ class QuoteService
         $currency = Currency::findOrFail($project->currency_id);
         $rate = $this->rates->requireCurrent($currency, 'base_price');
         $calc = $this->calculator->calculate($base, array_column($extras, 'percent'), $rate);
+        $this->ensureWithinLimit($calc);
 
         return DB::transaction(function () use ($project, $gestor, $extras, $reason, $nextVersion, $currency, $calc) {
             Quote::where('project_id', $project->id)->where('status', 'vigente')->update(['status' => 'reemplazada']);
@@ -64,6 +66,7 @@ class QuoteService
                 'total' => $calc['total'],
                 'currency_id' => $currency->id,
                 'status' => 'vigente',
+                'reason' => filled($reason) ? $reason : null, // RN14: el cliente ve por que cambio la cotizacion
                 'created_by' => $gestor->id,
             ]);
 
@@ -117,6 +120,15 @@ class QuoteService
             && Quote::where('project_id', $project->id)->where('status', 'aceptada')->exists()) {
             throw ValidationException::withMessages([
                 'quote' => ['La cotización ya fue aceptada y no puede modificarse.'],
+            ]);
+        }
+    }
+
+    private function ensureWithinLimit(array $calc): void
+    {
+        if (bccomp($calc['total'], '999999999999.99', 2) === 1) {
+            throw ValidationException::withMessages([
+                'base_price' => ['El costo total convertido supera el límite máximo permitido.'],
             ]);
         }
     }

@@ -18,6 +18,8 @@ export default function PricesPanel({ project, version }) {
   }, [project.id, country, version])
 
   if (!catalogs) return null
+  // Sin cotizacion vigente (por ejemplo tras un rechazo) no hay precios que mostrar: no se muestra el panel
+  if (error.startsWith('Aún no hay una cotización')) return null
 
   return (
     <div className="card">

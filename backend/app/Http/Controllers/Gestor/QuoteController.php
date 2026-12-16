@@ -60,7 +60,7 @@ class QuoteController extends Controller
     private function validated(Request $request): array
     {
         return $request->validate([
-            'base_price' => ['required', 'numeric', 'gt:0', 'max:99999999', 'decimal:0,2'],
+            'base_price' => ['required', 'numeric', 'gt:0', 'max:999999999999.99', 'decimal:0,2'],
             'extras' => ['sometimes', 'array', 'max:10'],
             'extras.*.percent' => ['required', 'numeric', 'gt:0', 'max:100', 'decimal:0,2'],
             'extras.*.justification' => ['required', 'string', 'min:5', 'max:1000'],
@@ -69,12 +69,18 @@ class QuoteController extends Controller
             'base_price.required' => 'Escribe el precio base.',
             'base_price.numeric' => 'El precio base debe ser un número.',
             'base_price.gt' => 'El precio base debe ser mayor a cero.',
+            'base_price.max' => 'El precio base supera el límite máximo permitido.',
             'base_price.decimal' => 'Usa máximo 2 decimales.',
+            'extras.max' => 'Puedes agregar máximo 10 extras por cotización.',
             'extras.*.percent.required' => 'Escribe el porcentaje del extra.',
+            'extras.*.percent.numeric' => 'El porcentaje del extra debe ser un número.',
             'extras.*.percent.gt' => 'El porcentaje debe ser mayor a cero.',
             'extras.*.percent.max' => 'El porcentaje no puede pasar de 100.',
+            'extras.*.percent.decimal' => 'El porcentaje puede tener máximo 2 decimales.',
             'extras.*.justification.required' => 'Todo extra necesita una justificación escrita.',
             'extras.*.justification.min' => 'La justificación del extra es muy corta.',
+            'extras.*.justification.max' => 'La justificación del extra no puede superar los 1,000 caracteres.',
+            'reason.max' => 'El motivo del cambio no puede superar los 1,000 caracteres.',
         ]);
     }
 }

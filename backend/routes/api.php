@@ -5,8 +5,10 @@ use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CommentController;
 use App\Http\Controllers\DevelopmentController;
 use App\Http\Controllers\FinanceController;
+use App\Http\Controllers\PaymentController as ClientPaymentController;
 use App\Http\Controllers\Gestor\AuditLogController;
 use App\Http\Controllers\Gestor\ClientController;
+use App\Http\Controllers\Gestor\DatabaseController;
 use App\Http\Controllers\Gestor\DevelopmentController as GestorDevelopmentController;
 use App\Http\Controllers\Gestor\ExchangeRateController;
 use App\Http\Controllers\Gestor\PaymentController;
@@ -52,6 +54,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/projects/{project}/quotes/{quote}/reject', [QuoteController::class, 'reject']);
     Route::get('/projects/{project}/prices', [QuoteController::class, 'prices']);
     Route::get('/projects/{project}/finances', [FinanceController::class, 'show']);
+    Route::post('/projects/{project}/payments', [ClientPaymentController::class, 'store']);
 
     // Desarrollo, comentarios y publicacion
     Route::get('/projects/{project}/development', [DevelopmentController::class, 'show']);
@@ -77,6 +80,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/projects/{project}/extras', [GestorDevelopmentController::class, 'storeExtra']);
         Route::post('/projects/{project}/quality-review', [GestorDevelopmentController::class, 'qualityReview']);
         Route::post('/projects/{project}/deliver', [GestorDevelopmentController::class, 'deliver']);
+        Route::post('/projects/{project}/reject-delivery', [GestorDevelopmentController::class, 'rejectDelivery']);
         Route::patch('/projects/{project}/preview', [GestorDevelopmentController::class, 'setPreview']);
 
         Route::get('/exchange-rates', [ExchangeRateController::class, 'index']);
@@ -88,5 +92,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/reports', [ReportController::class, 'index']);
         Route::post('/reports/generate', [ReportController::class, 'generate']);
         Route::get('/reports/{id}', [ReportController::class, 'show'])->whereNumber('id');
+
+        // Base de datos: exportar e importar respaldos
+        Route::get('/database/summary', [DatabaseController::class, 'summary']);
+        Route::get('/database/export', [DatabaseController::class, 'export']);
+        Route::post('/database/import', [DatabaseController::class, 'import']);
     });
 });

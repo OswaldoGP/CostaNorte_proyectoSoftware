@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
+import { useLiveRefresh } from '../hooks/useLiveRefresh'
 import { ACTION_LABELS, formatDate } from '../utils'
 import '../audit.css'
 
@@ -26,6 +27,8 @@ export default function AuditPanel() {
     const t = setTimeout(load, 300)
     return () => clearTimeout(t)
   }, [load])
+
+  useLiveRefresh(load, { interval: 5000 })
 
   const setFilter = (k) => (e) => { setFilters({ ...filters, [k]: e.target.value }); setPage(1) }
 

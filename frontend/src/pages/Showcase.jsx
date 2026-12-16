@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
+import { useLiveRefresh } from '../hooks/useLiveRefresh'
 import '../showcase.css'
 
 // Vista pública (Visitante). RN29: solo información comercial.
@@ -10,14 +11,18 @@ export default function Showcase() {
   const [res, setRes] = useState(null)
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    const t = setTimeout(() => {
-      api(`/public/projects?q=${encodeURIComponent(q)}&page=${page}`)
-        .then((r) => { setRes(r); setError('') })
-        .catch((e) => setError(e.message))
-    }, 300)
-    return () => clearTimeout(t)
+  const load = useCallback(() => {
+    return api(`/public/projects?q=${encodeURIComponent(q)}&page=${page}`)
+      .then((r) => { setRes(r); setError('') })
+      .catch((e) => setError(e.message))
   }, [q, page])
+
+  useEffect(() => {
+    const t = setTimeout(load, 200)
+    return () => clearTimeout(t)
+  }, [load])
+
+  useLiveRefresh(load, { interval: 6000 })
 
   return (
     <>

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
-import { STATUS } from '../utils'
+import { useLiveRefresh } from '../hooks/useLiveRefresh'
+import { STATUS, formatMoney } from '../utils'
 import '../projects.css'
 
 // RN08: clasificación por país, tecnologías, estado y divisa.
@@ -8,9 +9,12 @@ export default function Summary() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    api('/gestor/projects/summary').then(setData).catch((e) => setError(e.message))
+  const load = useCallback(() => {
+    return api('/gestor/projects/summary').then(setData).catch((e) => setError(e.message))
   }, [])
+
+  useEffect(() => { load() }, [load])
+  useLiveRefresh(load, { interval: 6000 })
 
   if (error) return <p className="error">{error}</p>
   if (!data) return <p className="note">Cargando…</p>
@@ -36,9 +40,21 @@ export default function Summary() {
         {block('Por estado', data.by_status, (r) => STATUS[r.status] ?? r.status)}
         {block('Por divisa', data.by_currency, (r) => r.code)}
       </div>
+      {data.quoted_by_currency?.length > 0 && (
+        <div className="card" style={{ marginTop: '1rem' }}>
+          <h3 style={{ marginTop: 0 }}>Cotizaciones oficiales activas</h3>
+          <ul>
+            {data.quoted_by_currency.map((q) => (
+              <li key={q.code}>
+                <span>{q.code} ({q.total})</span>
+                <strong>{formatMoney(q.amount_sum, q)}</strong>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <p className="hint" style={{ marginTop: '1rem' }}>
-        Los estimados son referencias del cliente en su propia divisa. La clasificación por
-        cotización oficial se añade con el módulo de cotización.
+        Los estimados en los proyectos son referencias del cliente; las cifras oficiales corresponden a cotizaciones vigentes y aceptadas.
       </p>
     </>
   )
